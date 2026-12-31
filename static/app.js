@@ -181,10 +181,11 @@
     return entity[layer];
   }
 
-  function animateValue(el, toVal, formatter, duration = 380) {
+  function animateValue(el, toVal, formatter, duration = 260) {
     if (!el || toVal == null || Number.isNaN(toVal)) return;
+    if (el._rafId) cancelAnimationFrame(el._rafId);
     const fromVal = Number(el.dataset.numVal);
-    if (!Number.isFinite(fromVal)) {
+    if (!Number.isFinite(fromVal) || Math.abs(toVal - fromVal) < 0.01) {
       el.textContent = formatter(toVal);
       el.dataset.numVal = String(toVal);
       return;
@@ -196,10 +197,13 @@
       const eased = 1 - Math.pow(1 - p, 3);
       const current = fromVal + diff * eased;
       el.textContent = formatter(current);
-      if (p < 1) requestAnimationFrame(step);
-      else el.dataset.numVal = String(toVal);
+      if (p < 1) el._rafId = requestAnimationFrame(step);
+      else {
+        el.dataset.numVal = String(toVal);
+        el._rafId = null;
+      }
     };
-    requestAnimationFrame(step);
+    el._rafId = requestAnimationFrame(step);
   }
 
   /* ---------- Navbar & Modal ---------- */
@@ -296,6 +300,7 @@
       minZoom: 4,
       maxZoom: 13,
       zoomControl: true,
+      preferCanvas: true,
     });
 
     state.baseTiles.dark = L.layerGroup([
@@ -303,7 +308,7 @@
         attribution: 'Tiles &copy; Esri',
         maxNativeZoom: 16,
         maxZoom: 18,
-        className: 'aurora-dark-tiles',
+        opacity: 0.65,
       }),
       L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
         maxNativeZoom: 16,
@@ -871,6 +876,7 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: { duration: 220 },
         interaction: { mode: 'index', intersect: false },
         layout: { padding: { top: 18 } },
         plugins: {
@@ -1062,6 +1068,7 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
         plugins: {
           legend: {
             position: 'bottom',
@@ -1213,5 +1220,17 @@
     initMap();
     initModelInfo();
     loadRegions(null, true);
+
+    // Pause hero orbit CSS animations whenever scrolled out of viewport
+    const orbitEl = document.querySelector('.orbit-scene');
+    if (orbitEl && 'IntersectionObserver' in window) {
+      const obs = new IntersectionObserver(
+        (entries) => {
+          orbitEl.classList.toggle('orbit-paused', !entries[0].isIntersecting);
+        },
+        { threshold: 0.05 }
+      );
+      obs.observe(orbitEl);
+    }
   });
 })();

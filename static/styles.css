@@ -33,7 +33,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle aerospace grid + animated aurora backdrop */
+/* Subtle aerospace grid + static aurora backdrop (GPU-friendly) */
 .aurora-bg {
   position: fixed;
   inset: 0;
@@ -41,9 +41,9 @@ body {
   z-index: 0;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(16, 185, 129, 0.12), transparent 60%),
-    radial-gradient(ellipse 55% 45% at 88% 15%, rgba(34, 211, 238, 0.09), transparent 60%),
-    radial-gradient(ellipse 60% 45% at 12% 75%, rgba(99, 102, 241, 0.08), transparent 60%),
+    radial-gradient(ellipse 75% 48% at 15% 0%, rgba(16, 185, 129, 0.16), transparent 62%),
+    radial-gradient(ellipse 58% 45% at 88% 12%, rgba(34, 211, 238, 0.13), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 50% 95%, rgba(99, 102, 241, 0.11), transparent 62%),
     #05070d;
 }
 
@@ -51,67 +51,23 @@ body {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
   background-size: 64px 64px;
-  mask-image: radial-gradient(ellipse 90% 70% at 50% 30%, black 20%, transparent 90%);
 }
 
-.aurora-blob {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(110px);
-  opacity: 0.28;
-  will-change: transform;
-}
-
-.aurora-blob-1 {
-  width: 520px;
-  height: 520px;
-  top: -160px;
-  left: -120px;
-  background: radial-gradient(circle, #10b981, transparent 70%);
-  animation: blobFloat 22s ease-in-out infinite alternate;
-}
-
-.aurora-blob-2 {
-  width: 480px;
-  height: 480px;
-  top: 80px;
-  right: -140px;
-  background: radial-gradient(circle, #06b6d4, transparent 70%);
-  animation: blobFloat 26s ease-in-out infinite alternate-reverse;
-}
-
-.aurora-blob-3 {
-  width: 440px;
-  height: 440px;
-  bottom: -160px;
-  left: 35%;
-  background: radial-gradient(circle, #6366f1, transparent 70%);
-  animation: blobFloat 30s ease-in-out infinite alternate;
-}
-
-@keyframes blobFloat {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(38px, 24px, 0) scale(1.06); }
-  100% { transform: translate3d(-26px, -18px, 0) scale(0.96); }
-}
-
-/* Glassmorphism cards */
+/* Glassmorphism cards (high-FPS translucent glass without expensive blur readbacks) */
 .glass-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.025));
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: linear-gradient(180deg, rgba(16, 23, 41, 0.88), rgba(9, 14, 27, 0.84));
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 1rem;
-  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
 .glass-card-hover:hover {
   border-color: rgba(56, 189, 248, 0.35);
   transform: translateY(-2px);
-  box-shadow: 0 18px 40px -20px rgba(16, 185, 129, 0.28);
 }
 
 /* Hero Orbital Graphic */
@@ -152,26 +108,20 @@ body {
     repeating-linear-gradient(90deg, transparent, transparent 26px, rgba(16, 185, 129, 0.12) 27px);
   border-radius: 9999px;
   transform: rotate(-18deg);
-  animation: globeGrid 20s linear infinite;
 }
 
-.orbit-globe::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: conic-gradient(from 0deg, transparent 0deg, rgba(16, 185, 129, 0.22) 25deg, transparent 60deg);
-  animation: radarSweep 6s linear infinite;
+.orbit-paused *,
+.orbit-paused *::before,
+.orbit-paused *::after {
+  animation-play-state: paused !important;
 }
 
-@keyframes globeGrid {
-  0% { transform: rotate(-18deg) translateX(0); }
-  50% { transform: rotate(-18deg) translateX(8px); }
-  100% { transform: rotate(-18deg) translateX(0); }
-}
-
-@keyframes radarSweep {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+@media (prefers-reduced-motion: reduce) {
+  .orbit-ring-2,
+  .orbit-ring-3,
+  .pulse-ring::before {
+    animation: none !important;
+  }
 }
 
 .orbit-ring {
@@ -272,10 +222,6 @@ body {
   background: #060a14;
 }
 
-.aurora-dark-tiles {
-  filter: brightness(0.62) contrast(1.18);
-}
-
 .leaflet-control-zoom {
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
@@ -326,16 +272,15 @@ body {
   align-items: center;
   padding: 4px 8px;
   border-radius: 8px;
-  background: rgba(5, 9, 19, 0.86);
+  background: rgba(7, 11, 22, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(8px);
   color: #f1f5f9;
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
   transform: translate(-50%, -50%);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-  transition: transform 0.2s ease, border-color 0.2s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s ease, border-color 0.15s ease;
 }
 
 .region-badge:hover {
@@ -376,18 +321,14 @@ body {
   transform: translate(-50%, -50%);
 }
 
-.pulse-ring::before,
-.pulse-ring::after {
+.pulse-ring::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  border: 2px solid rgba(244, 63, 94, 0.85);
-  animation: pulseExpand 2.2s ease-out infinite;
-}
-
-.pulse-ring::after {
-  animation-delay: 1.1s;
+  border: 2px solid rgba(244, 63, 94, 0.8);
+  will-change: transform, opacity;
+  animation: pulseExpand 2.4s ease-out infinite;
 }
 
 @keyframes pulseExpand {
@@ -448,8 +389,7 @@ input[type='range'].aurora-slider::-moz-range-thumb {
 
 /* Modal animation */
 .modal-backdrop {
-  background: rgba(2, 6, 14, 0.8);
-  backdrop-filter: blur(8px);
+  background: rgba(2, 6, 14, 0.86);
 }
 
 /* Skeleton pulse */
