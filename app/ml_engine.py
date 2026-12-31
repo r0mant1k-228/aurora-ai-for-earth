@@ -359,6 +359,11 @@ class AuroraEngine:
         self.yield_reg: RandomForestRegressor = bundle["yield_reg"]
         self.forecast_reg: RandomForestRegressor = bundle["forecast_reg"]
         self.twin_reg: HistGradientBoostingRegressor = bundle["twin_reg"]
+        # Avoid thread-pool spawn overhead on tiny single-request inference batches
+        self.yield_reg.n_jobs = 1
+        self.forecast_reg.n_jobs = 1
+        self._regions_cache: dict[str, dict[str, Any]] = {}
+        self._predict_cache: dict[tuple[str, str | None, str], dict[str, Any]] = {}
         self.metrics: dict[str, Any] = bundle["metrics"]
         self.global_importance: list[dict[str, Any]] = bundle["global_importance"]
         self.dataset_stats: dict[str, Any] = bundle["dataset_stats"]
@@ -402,6 +407,8 @@ class AuroraEngine:
 
     def regions_snapshot(self, date_str: str | None = None) -> dict[str, Any]:
         resolved = self.resolve_date(date_str)
+        if resolved in self._regions_cache:
+            return self._regions_cache[resolved]
         sub = self._get_date_slice(resolved).sort_values("field_id").reset_index(drop=True)
 
         X = sub[DROUGHT_FEATURES].fillna(0.0)
@@ -463,13 +470,15 @@ class AuroraEngine:
                     "risk_level": f_level,
                 })
 
-        return {
+        result = {
             "date": resolved,
             "default_date": DEFAULT_DATE,
             "available_dates": self.available_dates(),
             "regions": regions_out,
             "fields": fields_out,
         }
+        self._regions_cache[resolved] = result
+        return result
 
     def _local_value_text(self, group_key: str, row: pd.Series) -> str:
         if group_key == "ndmi_dyn":
@@ -494,7 +503,7 @@ class AuroraEngine:
         return ""
 
     def _local_xai_occlusion(self, agg_row: pd.Series, base_prob: float) -> list[dict[str, Any]]:
-        baseline_vec = pd.DataFrame([agg_row[DROUGHT_FEATURES].fillna(0.0).to_dict()])
+        base_dict = agg_row[DROUGHT_FEATURES].fillna(0.0).to_dict()
         normal_values = {
             "ndvi": float(agg_row["ndvi_clim"]),
             "ndmi": float(agg_row["ndmi_clim"]),
@@ -508,16 +517,22 @@ class AuroraEngine:
             "soil_moisture_rel": float(agg_row["sm_clim"]),
         }
 
+        keys = ("ndmi_dyn", "lst", "precip", "ndvi", "soil", "air")
+        batch_rows: list[dict[str, Any]] = []
+        for key in keys:
+            row_copy = dict(base_dict)
+            for feat in FEATURE_GROUPS[key]["features"]:
+                if feat in normal_values:
+                    row_copy[feat] = normal_values[feat]
+            batch_rows.append(row_copy)
+
+        p_norms = self.drought_clf.predict_proba(pd.DataFrame(batch_rows, columns=DROUGHT_FEATURES))[:, 1] * 100.0
+
         items: list[dict[str, Any]] = []
         raw_abs_sum = 0.0
-        for key in ("ndmi_dyn", "lst", "precip", "ndvi", "soil", "air"):
+        for idx, key in enumerate(keys):
             cfg = FEATURE_GROUPS[key]
-            perturbed = baseline_vec.copy()
-            for feat in cfg["features"]:
-                if feat in normal_values:
-                    perturbed[feat] = normal_values[feat]
-            p_norm = float(self.drought_clf.predict_proba(perturbed)[0, 1]) * 100.0
-            delta = base_prob - p_norm
+            delta = base_prob - float(p_norms[idx])
             abs_d = abs(delta)
             raw_abs_sum += abs_d
             items.append({
@@ -592,6 +607,9 @@ class AuroraEngine:
             raise KeyError(f"Unknown region_id: {region_id}")
         reg = REGIONS[region_id]
         resolved = self.resolve_date(date_str)
+        cache_key = (region_id, field_id, resolved)
+        if cache_key in self._predict_cache:
+            return self._predict_cache[cache_key]
 
         if field_id is not None:
             if field_id not in self.fields_by_id or self.fields_by_id[field_id]["region_id"] != region_id:
@@ -669,7 +687,7 @@ class AuroraEngine:
             level, top_factor, crop_cfg["name_ru"], bool(reg["irrigated"]), vhi_now, vhi_30d
         )
 
-        return {
+        result = {
             "region_id": region_id,
             "region_name": reg["name_ru"],
             "field_id": field_id,
@@ -705,6 +723,8 @@ class AuroraEngine:
                 "model": "GradientBoostingClassifier + RandomForestRegressor",
             },
         }
+        self._predict_cache[cache_key] = result
+        return result
 
     def simulate(
         self,
