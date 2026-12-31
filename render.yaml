@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: aurora-ai-earth
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: SKLEARN_OMP_WAIT_POLICY
+        value: passive
